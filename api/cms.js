@@ -17,16 +17,20 @@ function getStorageAdapter() {
         if (!res.ok) throw new Error(`Redis GET ${res.status}`);
         const json = await res.json();
         if (!json.result) return null;
-        return typeof json.result === 'string' ? JSON.parse(json.result) : json.result;
+        let val = json.result;
+        while (typeof val === 'string') {
+          val = JSON.parse(val);
+        }
+        return val;
       },
       async write(payload) {
         const res = await fetch(`${redisUrl.replace(/\/$/, '')}/set/${encodeURIComponent(CMS_KEY)}`, {
           method: 'POST',
           headers: {
             Authorization: `Bearer ${redisToken}`,
-            'Content-Type': 'application/json',
+            'Content-Type': 'text/plain; charset=utf-8',
           },
-          body: JSON.stringify(JSON.stringify(payload)),
+          body: JSON.stringify(payload),
         });
         if (!res.ok) throw new Error(`Redis SET ${res.status}`);
       },
