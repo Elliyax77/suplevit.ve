@@ -1,8 +1,10 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import menuData from '../data/menu.json';
 import { fetchProductsFromSheet } from '../utils/sheets.js';
 
 const STORAGE_KEY = 'suplevit_custom_cms_data_v1';
+const SYNC_CHANNEL_NAME = 'suplevit_cms_sync_v1';
+const ADMIN_PWD_SESSION_KEY = 'suplevit_dev_pwd';
 const SHEET_CSV_URL = 'https://docs.google.com/spreadsheets/d/1ThpuQvGzyBjZNuZr72oJLmY3pTKRDVoorzMU2RiaRi8/export?format=csv';
 
 const SuplevitDataContext = createContext(null);
@@ -15,46 +17,105 @@ export function SuplevitDataProvider({ children }) {
   const [exchangeRate, setExchangeRate] = useState(null);
   const [adminOpen, setAdminOpen] = useState(false);
   const [hasCustomEdits, setHasCustomEdits] = useState(false);
+  const [syncStatus, setSyncStatus] = useState('idle'); // 'idle' | 'saving' | 'synced' | 'local-only' | 'error'
+  const [syncError, setSyncError] = useState('');
 
-  // 1. Carga inicial: LocalStorage primero, luego Google Sheet / menuData
+  const latestRef = useRef({
+    restaurant: menuData.restaurant,
+    theme: menuData.theme,
+    categories: menuData.categories,
+  });
+  const channelRef = useRef(null);
+
+  const applyBundle = useCallback((bundle, markCustom = true) => {
+    if (!bundle || typeof bundle !== 'object') return;
+    const nextRestaurant = bundle.restaurant || latestRef.current.restaurant;
+    const nextTheme = bundle.theme || latestRef.current.theme;
+    const nextCategories =
+      Array.isArray(bundle.categories) && bundle.categories.length > 0
+        ? bundle.categories
+        : latestRef.current.categories;
+
+    latestRef.current = {
+      restaurant: nextRestaurant,
+      theme: nextTheme,
+      categories: nextCategories,
+    };
+
+    setRestaurant(nextRestaurant);
+    setTheme(nextTheme);
+    setCategories(nextCategories);
+    setHasCustomEdits(markCustom);
+    if (nextRestaurant?.name) {
+      document.title = nextRestaurant.name;
+    }
+  }, []);
+
+  // 1. Carga inicial: Tasa BCV + Backend (/api/cms) primero -> LocalStorage -> Google Sheet / menuData
   useEffect(() => {
-    // Tasa BCV Dólar
+    let isMounted = true;
+
     fetch('https://ve.dolarapi.com/v1/dolares/oficial')
       .then(res => res.json())
       .then(data => {
-        if (data && data.promedio) {
+        if (isMounted && data && data.promedio) {
           setExchangeRate(data.promedio);
         }
       })
       .catch(err => console.error('Error fetching BCV rate:', err));
 
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) {
+    const loadInitialData = async () => {
+      // A. Intentar leer primero desde el backend compartido (/api/cms)
       try {
-        const parsed = JSON.parse(saved);
-        if (parsed.restaurant) setRestaurant(parsed.restaurant);
-        if (parsed.theme) setTheme(parsed.theme);
-        if (parsed.categories && Array.isArray(parsed.categories) && parsed.categories.length > 0) {
-          setCategories(parsed.categories);
+        const res = await fetch('/api/cms', { cache: 'no-store' });
+        if (res.ok) {
+          const json = await res.json();
+          if (json?.data && Array.isArray(json.data.categories) && json.data.categories.length > 0) {
+            if (!isMounted) return;
+            applyBundle(json.data, true);
+            try {
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(json.data));
+            } catch {
+              // Ignorar si excede cuota local
+            }
+            setSyncStatus('synced');
+            setIsLoading(false);
+            return;
+          }
         }
-        setHasCustomEdits(true);
-        setIsLoading(false);
-        document.title = (parsed.restaurant && parsed.restaurant.name) || 'Suplevit';
-        return;
-      } catch (e) {
-        console.error('Error leyendo datos locales guardados:', e);
+      } catch (err) {
+        console.warn('Suplevit CMS: Backend no disponible, usando respaldo local/Sheet.', err);
       }
-    }
 
-    // Si no hay datos guardados, consultar Google Sheet
-    fetchProductsFromSheet(SHEET_CSV_URL).then(data => {
-      setRestaurant(data.restaurant);
-      setTheme(data.theme);
-      setCategories(data.categories);
+      // B. Respaldo en localStorage si existe
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        try {
+          const parsed = JSON.parse(saved);
+          if (parsed && Array.isArray(parsed.categories) && parsed.categories.length > 0) {
+            if (!isMounted) return;
+            applyBundle(parsed, true);
+            setIsLoading(false);
+            return;
+          }
+        } catch (e) {
+          console.error('Error leyendo datos locales guardados:', e);
+        }
+      }
+
+      // C. Google Sheet / menu.json por defecto
+      const sheetData = await fetchProductsFromSheet(SHEET_CSV_URL);
+      if (!isMounted) return;
+      applyBundle(sheetData, false);
       setIsLoading(false);
-      document.title = data.restaurant.name;
-    });
-  }, []);
+    };
+
+    loadInitialData();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [applyBundle]);
 
   // Sincronizar colores del tema
   useEffect(() => {
@@ -63,6 +124,42 @@ export function SuplevitDataProvider({ children }) {
       document.documentElement.style.setProperty('--primary-hover', theme.primaryColor + 'cc');
     }
   }, [theme]);
+
+  // Sincronización en tiempo real entre pestañas del navegador (BroadcastChannel + storage event)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    if (typeof BroadcastChannel !== 'undefined') {
+      const channel = new BroadcastChannel(SYNC_CHANNEL_NAME);
+      channelRef.current = channel;
+      channel.onmessage = (event) => {
+        if (event?.data?.type === 'SYNC_BUNDLE' && event.data.payload) {
+          applyBundle(event.data.payload, true);
+        } else if (event?.data?.type === 'RESET_BUNDLE' && event.data.payload) {
+          applyBundle(event.data.payload, false);
+        }
+      };
+    }
+
+    const handleStorage = (e) => {
+      if (e.key !== STORAGE_KEY || !e.newValue) return;
+      try {
+        const parsed = JSON.parse(e.newValue);
+        applyBundle(parsed, true);
+      } catch {
+        // Ignorar JSON inválido
+      }
+    };
+
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      window.removeEventListener('storage', handleStorage);
+      if (channelRef.current) {
+        channelRef.current.close();
+        channelRef.current = null;
+      }
+    };
+  }, [applyBundle]);
 
   // Triggers de acceso oculto: atajos de teclado y URL hash
   useEffect(() => {
@@ -91,34 +188,76 @@ export function SuplevitDataProvider({ children }) {
     };
   }, []);
 
-  // Guardado seguro en LocalStorage
-  const persistData = (newRestaurant, newTheme, newCategories) => {
+  // Guardado en LocalStorage + BroadcastChannel + Backend (/api/cms)
+  const persistData = useCallback(async (newRestaurant, newTheme, newCategories) => {
     const payload = {
       restaurant: newRestaurant,
       theme: newTheme,
       categories: newCategories,
       updatedAt: new Date().toISOString()
     };
+
+    latestRef.current = {
+      restaurant: newRestaurant,
+      theme: newTheme,
+      categories: newCategories,
+    };
+
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
       setHasCustomEdits(true);
+      if (channelRef.current) {
+        channelRef.current.postMessage({ type: 'SYNC_BUNDLE', payload });
+      }
     } catch (err) {
       console.error('Error guardando en localStorage:', err);
     }
-  };
+
+    setSyncStatus('saving');
+    setSyncError('');
+    try {
+      const adminPwd = sessionStorage.getItem(ADMIN_PWD_SESSION_KEY) || 'suplevit2026';
+      const res = await fetch('/api/cms', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-admin-password': adminPwd,
+        },
+        body: JSON.stringify(payload),
+      });
+
+      if (res.ok) {
+        setSyncStatus('synced');
+        return { ok: true };
+      }
+
+      const errData = await res.json().catch(() => ({}));
+      if (res.status === 503 && errData.error === 'BACKEND_NOT_CONFIGURED') {
+        setSyncStatus('local-only');
+        setSyncError(errData.message || 'Backend sin base de datos configurada en Vercel.');
+        return { ok: false, localOnly: true };
+      }
+
+      setSyncStatus('error');
+      setSyncError(errData.message || `Error HTTP ${res.status}`);
+      return { ok: false, error: errData.message };
+    } catch (err) {
+      setSyncStatus('error');
+      setSyncError(err.message || 'No se pudo conectar con /api/cms');
+      return { ok: false, error: err.message };
+    }
+  }, []);
 
   // CRUD de Productos / Suplementos
   const updateProduct = (updatedProduct, targetCategoryName) => {
     setCategories(prevCats => {
-      // 1. Quitar el producto de su ubicación actual si cambió de categoría
       let cleanedCats = prevCats.map(cat => ({
         ...cat,
-        items: cat.items.filter(item => item.id !== updatedProduct.id)
+        items: (cat.items || []).filter(item => item.id !== updatedProduct.id)
       }));
 
-      // 2. Determinar la categoría destino
       const destCatName = targetCategoryName || (
-        prevCats.find(c => c.items.some(i => i.id === updatedProduct.id))?.name || 'Catálogo de Suplementos'
+        prevCats.find(c => (c.items || []).some(i => i.id === updatedProduct.id))?.name || 'Catálogo de Suplementos'
       );
 
       let found = false;
@@ -141,7 +280,7 @@ export function SuplevitDataProvider({ children }) {
         });
       }
 
-      persistData(restaurant, theme, nextCats);
+      persistData(latestRef.current.restaurant, latestRef.current.theme, nextCats);
       return nextCats;
     });
   };
@@ -158,7 +297,7 @@ export function SuplevitDataProvider({ children }) {
           found = true;
           return {
             ...cat,
-            items: [productToAdd, ...cat.items]
+            items: [productToAdd, ...(cat.items || [])]
           };
         }
         return cat;
@@ -172,7 +311,7 @@ export function SuplevitDataProvider({ children }) {
         });
       }
 
-      persistData(restaurant, theme, nextCats);
+      persistData(latestRef.current.restaurant, latestRef.current.theme, nextCats);
       return nextCats;
     });
 
@@ -183,52 +322,53 @@ export function SuplevitDataProvider({ children }) {
     setCategories(prevCats => {
       const nextCats = prevCats.map(cat => ({
         ...cat,
-        items: cat.items.filter(item => item.id !== productId)
+        items: (cat.items || []).filter(item => item.id !== productId)
       }));
-      persistData(restaurant, theme, nextCats);
+      persistData(latestRef.current.restaurant, latestRef.current.theme, nextCats);
       return nextCats;
     });
   };
 
   const updateRestaurantInfo = (info) => {
-    const updated = { ...restaurant, ...info };
+    const updated = { ...latestRef.current.restaurant, ...info };
     setRestaurant(updated);
-    persistData(updated, theme, categories);
+    if (updated.name) document.title = updated.name;
+    persistData(updated, latestRef.current.theme, latestRef.current.categories);
   };
 
   const updateCategories = (newCategories) => {
     setCategories(newCategories);
-    persistData(restaurant, theme, newCategories);
+    persistData(latestRef.current.restaurant, latestRef.current.theme, newCategories);
   };
 
   const addCategory = (categoryName) => {
     if (!categoryName || !categoryName.trim()) return;
     const trimmed = categoryName.trim();
-    if (categories.some(c => c.name.toLowerCase() === trimmed.toLowerCase())) return;
+    if (latestRef.current.categories.some(c => c.name.toLowerCase() === trimmed.toLowerCase())) return;
     const newCat = {
       id: `c_${Date.now()}`,
       name: trimmed,
       items: []
     };
-    const nextCats = [...categories, newCat];
+    const nextCats = [...latestRef.current.categories, newCat];
     setCategories(nextCats);
-    persistData(restaurant, theme, nextCats);
+    persistData(latestRef.current.restaurant, latestRef.current.theme, nextCats);
   };
 
   const deleteCategory = (categoryId) => {
-    const nextCats = categories.filter(c => c.id !== categoryId);
+    const nextCats = latestRef.current.categories.filter(c => c.id !== categoryId);
     setCategories(nextCats);
-    persistData(restaurant, theme, nextCats);
+    persistData(latestRef.current.restaurant, latestRef.current.theme, nextCats);
   };
 
-  // Mover producto hacia arriba o hacia abajo en el orden de la categoría
   const moveProductOrder = (productId, direction) => {
     setCategories(prevCats => {
       const nextCats = prevCats.map(cat => {
-        const index = cat.items.findIndex(item => item.id === productId);
+        const items = cat.items || [];
+        const index = items.findIndex(item => item.id === productId);
         if (index === -1) return cat;
 
-        const newItems = [...cat.items];
+        const newItems = [...items];
         const targetIndex = direction === 'up' ? index - 1 : index + 1;
         if (targetIndex < 0 || targetIndex >= newItems.length) return cat;
 
@@ -241,12 +381,11 @@ export function SuplevitDataProvider({ children }) {
         };
       });
 
-      persistData(restaurant, theme, nextCats);
+      persistData(latestRef.current.restaurant, latestRef.current.theme, nextCats);
       return nextCats;
     });
   };
 
-  // Aplicar un criterio de ordenamiento a todas las categorías y guardarlo permanentemente
   const applySortingToCategories = (criteria) => {
     setCategories(prevCats => {
       const sortFn = (a, b) => {
@@ -272,10 +411,10 @@ export function SuplevitDataProvider({ children }) {
 
       const nextCats = prevCats.map(cat => ({
         ...cat,
-        items: [...cat.items].sort(sortFn)
+        items: [...(cat.items || [])].sort(sortFn)
       }));
 
-      persistData(restaurant, theme, nextCats);
+      persistData(latestRef.current.restaurant, latestRef.current.theme, nextCats);
       return nextCats;
     });
   };
@@ -284,10 +423,22 @@ export function SuplevitDataProvider({ children }) {
     localStorage.removeItem(STORAGE_KEY);
     setHasCustomEdits(false);
     setIsLoading(true);
+    try {
+      const adminPwd = sessionStorage.getItem(ADMIN_PWD_SESSION_KEY) || 'suplevit2026';
+      await fetch('/api/cms', {
+        method: 'DELETE',
+        headers: { 'x-admin-password': adminPwd },
+      });
+    } catch {
+      // Ignorar si backend no está disponible
+    }
     const data = await fetchProductsFromSheet(SHEET_CSV_URL);
-    setRestaurant(data.restaurant);
-    setTheme(data.theme);
-    setCategories(data.categories);
+    applyBundle(data, false);
+    if (channelRef.current) {
+      channelRef.current.postMessage({ type: 'RESET_BUNDLE', payload: data });
+    }
+    setSyncStatus('idle');
+    setSyncError('');
     setIsLoading(false);
   };
 
@@ -296,9 +447,9 @@ export function SuplevitDataProvider({ children }) {
       system: 'Suplevit Admin CMS',
       version: '1.0',
       exportDate: new Date().toISOString(),
-      restaurant,
-      theme,
-      categories
+      restaurant: latestRef.current.restaurant,
+      theme: latestRef.current.theme,
+      categories: latestRef.current.categories
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -317,10 +468,10 @@ export function SuplevitDataProvider({ children }) {
       if (!parsed.categories || !Array.isArray(parsed.categories)) {
         throw new Error('El archivo no contiene un catálogo válido de categorías');
       }
-      if (parsed.restaurant) setRestaurant(parsed.restaurant);
-      if (parsed.theme) setTheme(parsed.theme);
-      setCategories(parsed.categories);
-      persistData(parsed.restaurant || restaurant, parsed.theme || theme, parsed.categories);
+      const nextRestaurant = parsed.restaurant || latestRef.current.restaurant;
+      const nextTheme = parsed.theme || latestRef.current.theme;
+      applyBundle({ restaurant: nextRestaurant, theme: nextTheme, categories: parsed.categories }, true);
+      persistData(nextRestaurant, nextTheme, parsed.categories);
       return { success: true };
     } catch (err) {
       return { success: false, error: err.message };
@@ -337,6 +488,8 @@ export function SuplevitDataProvider({ children }) {
       adminOpen,
       setAdminOpen,
       hasCustomEdits,
+      syncStatus,
+      syncError,
       updateProduct,
       addProduct,
       deleteProduct,

@@ -46,12 +46,52 @@ import './AdminDashboard.css';
 const MASTER_PASSWORD = 'suplevit2026';
 const SESSION_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutos (cierre de sesión automático)
 
+// Comprime imágenes locales grandes para mantener ágil localStorage y la API del backend
+const readAndCompressImage = (file) =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('No se pudo leer la imagen'));
+    reader.onload = (event) => {
+      const dataUrl = event.target.result;
+      if (typeof dataUrl !== 'string' || file.size <= 180 * 1024 || file.type === 'image/svg+xml') {
+        resolve(dataUrl);
+        return;
+      }
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 1200;
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          const ratio = Math.min(maxDim / width, maxDim / height);
+          width = Math.round(width * ratio);
+          height = Math.round(height * ratio);
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(dataUrl);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        const outputType = file.type === 'image/png' ? 'image/webp' : 'image/jpeg';
+        resolve(canvas.toDataURL(outputType, 0.82));
+      };
+      img.onerror = () => resolve(dataUrl);
+      img.src = dataUrl;
+    };
+    reader.readAsDataURL(file);
+  });
+
 export default function AdminDashboard({ isOpen, onClose }) {
   const {
     restaurant,
     categories,
     exchangeRate,
     hasCustomEdits,
+    syncStatus,
+    syncError,
     updateProduct,
     addProduct,
     deleteProduct,
@@ -159,6 +199,7 @@ export default function AdminDashboard({ isOpen, onClose }) {
       if (!expiresAt || Date.now() >= parseInt(expiresAt, 10)) {
         sessionStorage.removeItem('suplevit_dev_session');
         sessionStorage.removeItem('suplevit_dev_session_expires');
+        sessionStorage.removeItem('suplevit_dev_pwd');
         setIsAuthenticated(false);
         setAuthError('Tu sesión ha expirado por seguridad tras 30 minutos. Por favor ingresa la clave nuevamente.');
         showToast('Sesión cerrada por límite de 30 minutos');
@@ -269,6 +310,7 @@ export default function AdminDashboard({ isOpen, onClose }) {
       const expiresAt = Date.now() + SESSION_TIMEOUT_MS;
       sessionStorage.setItem('suplevit_dev_session', 'active');
       sessionStorage.setItem('suplevit_dev_session_expires', expiresAt.toString());
+      sessionStorage.setItem('suplevit_dev_pwd', passwordInput.trim());
       setAuthError('');
       setPasswordInput('');
       setAttempts(0);
@@ -290,6 +332,7 @@ export default function AdminDashboard({ isOpen, onClose }) {
     setIsAuthenticated(false);
     sessionStorage.removeItem('suplevit_dev_session');
     sessionStorage.removeItem('suplevit_dev_session_expires');
+    sessionStorage.removeItem('suplevit_dev_pwd');
     showToast('Sesión cerrada correctamente');
   };
 
@@ -415,8 +458,8 @@ export default function AdminDashboard({ isOpen, onClose }) {
     showToast('Suplemento eliminado correctamente');
   };
 
-  // Manejo de carga de archivos (Base64) para el formulario modal
-  const handleFileUpload = (e, field) => {
+  // Manejo de carga de archivos (Base64 optimizado) para el formulario modal
+  const handleFileUpload = async (e, field) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -425,34 +468,36 @@ export default function AdminDashboard({ isOpen, onClose }) {
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const base64 = event.target.result;
+    try {
+      const base64 = await readAndCompressImage(file);
       setProductForm(prev => ({
         ...prev,
         [field]: base64
       }));
       showToast(field === 'image' ? 'Foto de producto cargada' : 'Tabla nutricional cargada');
-    };
-    reader.readAsDataURL(file);
+    } catch {
+      alert('No se pudo cargar la imagen seleccionada');
+    }
+    e.target.value = '';
   };
 
   // Manejo de carga de archivos directa en pestaña Imágenes
-  const handleDirectImageUpload = (e, item, field) => {
+  const handleDirectImageUpload = async (e, item, field) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const base64 = event.target.result;
+    try {
+      const base64 = await readAndCompressImage(file);
       const updated = {
         ...item,
         [field]: base64
       };
       updateProduct(updated, item.categoryName);
       showToast(`Imagen actualizada para "${item.name}"`);
-    };
-    reader.readAsDataURL(file);
+    } catch {
+      alert('No se pudo cargar la imagen seleccionada');
+    }
+    e.target.value = '';
   };
 
   // Guardar información de la tienda
@@ -506,6 +551,26 @@ export default function AdminDashboard({ isOpen, onClose }) {
         <div className="admin-toast">
           <CheckCircle2 size={18} />
           <span>{toastMessage}</span>
+        </div>
+      )}
+      {(syncStatus === 'local-only' || syncStatus === 'error') && syncError && (
+        <div
+          style={{
+            position: 'fixed',
+            bottom: '18px',
+            left: '18px',
+            zIndex: 1000005,
+            background: '#18181b',
+            border: '1px solid rgba(245, 158, 11, 0.5)',
+            color: '#fcd34d',
+            padding: '10px 14px',
+            borderRadius: '10px',
+            fontSize: '12px',
+            maxWidth: '420px',
+            boxShadow: '0 8px 24px rgba(0,0,0,0.45)'
+          }}
+        >
+          <strong>Modo local:</strong> {syncError}
         </div>
       )}
 

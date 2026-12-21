@@ -40,6 +40,9 @@ function App() {
 
   const computedRestaurant = { ...restaurant, isOpen: true, exchangeRate };
   const allItems = categories.flatMap(c => c.items || []);
+  const liveSelectedItem = selectedItem
+    ? allItems.find(item => item.id === selectedItem.id) || selectedItem
+    : null;
 
   const handleProductClick = (item) => {
     setScrollPosition(window.scrollY);
@@ -116,12 +119,12 @@ function App() {
         />
       )}
       
-      {selectedItem ? (
+      {liveSelectedItem ? (
         <ProductPage 
-          item={selectedItem} 
+          item={liveSelectedItem} 
           currency={restaurant.currency}
           exchangeRate={exchangeRate}
-          cartQty={getProductTotalQty(selectedItem.id)}
+          cartQty={getProductTotalQty(liveSelectedItem.id)}
           onClose={() => {
             setSelectedItem(null);
             setTimeout(() => window.scrollTo(0, scrollPosition), 0);
