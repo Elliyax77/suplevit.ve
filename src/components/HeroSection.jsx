@@ -4,19 +4,41 @@ import { ChevronDown } from 'lucide-react';
 
 export default function HeroSection() {
   const { scrollY } = useScroll();
-  const logoScale = useTransform(scrollY, [0, 400], [1.3, 0.5]);
+  const logoScale = useTransform(scrollY, [0, 400], [1.12, 0.5]);
 
   return (
-    <section className="hero-container" style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', textAlign: 'center' }}>
-      <div className="hero-content" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-        <motion.div style={{ scale: logoScale, transformOrigin: 'top center' }}>
+    <section
+      className="hero-container"
+      style={{
+        minHeight: '100vh',
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'center',
+        alignItems: 'center',
+        textAlign: 'center',
+        paddingTop: '96px',
+        paddingBottom: '32px',
+      }}
+    >
+      <div
+        className="hero-content"
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          gap: '10px',
+          padding: '0 20px',
+        }}
+      >
+        <motion.div style={{ scale: logoScale, transformOrigin: 'top center', marginBottom: '28px' }}>
           <motion.div 
             initial={{ opacity: 0, scale: 0.8, y: -20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             transition={{ duration: 1, ease: "easeOut" }}
             className="hero-logo-wrapper"
+            style={{ marginBottom: 0 }}
           >
-            <img src="/suplevit-logo.png" alt="Suplevit Logo" className="hero-logo" style={{ width: '220px', height: '220px', marginBottom: '16px' }} />
+            <img src="/suplevit-logo.png" alt="Suplevit Logo" className="hero-logo" style={{ width: '190px', height: '190px' }} />
           </motion.div>
         </motion.div>
         
@@ -25,7 +47,7 @@ export default function HeroSection() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.8, delay: 0.4, ease: "easeOut" }}
           className="hero-title"
-          style={{ fontSize: '3.5rem', marginBottom: '16px', color: 'var(--accent-color)' }}
+          style={{ fontSize: '3.25rem', marginBottom: '8px', color: 'var(--accent-color)' }}
         >
           Suplevit
         </motion.h1>
@@ -35,7 +57,7 @@ export default function HeroSection() {
           animate={{ opacity: 1 }}
           transition={{ duration: 0.8, delay: 0.8 }}
           className="hero-subtitle"
-          style={{ marginBottom: '30px', fontSize: '16px', maxWidth: '400px', lineHeight: '1.6' }}
+          style={{ marginBottom: '20px', fontSize: '16px', maxWidth: '400px', lineHeight: '1.6' }}
         >
           Somos tienda online, nos ubicamos Valencia - Venezuela, tenemos delivery, pick up y envíos a nivel nacional con la agencia de tu preferencia (MRW, Tealca, Zoom)🚚
         </motion.p>
