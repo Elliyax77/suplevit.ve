@@ -260,13 +260,37 @@ button {
 /* Categorías */
 .category-section {
   padding: 0 20px;
-  margin-bottom: 40px;
+  margin-bottom: 44px;
+}
+
+.category-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+  padding-bottom: 10px;
+  border-bottom: 1px dashed var(--border-color);
 }
 
 .category-title {
-  font-size: 22px;
-  margin-bottom: 20px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 24px;
+  font-weight: 700;
+  margin: 0;
   color: var(--text-primary);
+  letter-spacing: -0.01em;
+}
+
+.category-title::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 22px;
+  border-radius: 999px;
+  background-color: var(--accent-color);
+  flex-shrink: 0;
 }
 
 /* Productos (Grid Elevated) */

@@ -170,6 +170,9 @@ function App() {
 
                 return (
                   <section key={category.id} className="category-section">
+                    <div className="category-header">
+                      <h3 className="category-title">{category.name}</h3>
+                    </div>
                     <div className="product-list">
                       {filteredItems.map(item => (
                         <ProductCard 
