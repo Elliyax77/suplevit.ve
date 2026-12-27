@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 
 export default function BenefitsSection() {
   return (
-    <section className="benefits-container" style={{ paddingBottom: '60px' }}>
+    <section id="beneficios" className="benefits-container" style={{ paddingBottom: '60px' }}>
       <div className="benefits-header">
         <h2>¿Por qué Suplevit?</h2>
         <p>Cuidado experto para cada etapa de su crecimiento</p>

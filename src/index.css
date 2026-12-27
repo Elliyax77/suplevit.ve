@@ -1635,9 +1635,65 @@ button {
   border-bottom: 1px solid rgba(255,255,255,0.1);
 }
 
+.nav-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
 .nav-logo-img {
+  width: 40px;
   height: 40px;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  object-position: center;
   border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+  flex-shrink: 0;
+  display: block;
+}
+
+.nav-brand-name {
+  display: none;
+  font-family: 'Fredoka', sans-serif;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--accent-color);
+  letter-spacing: -0.01em;
+}
+
+.nav-center-links {
+  display: none;
+  align-items: center;
+  gap: 8px;
+}
+
+.nav-whatsapp-btn {
+  display: none;
+  align-items: center;
+  gap: 7px;
+  background: var(--accent-color);
+  color: #0F2540;
+  text-decoration: none;
+  font-weight: 700;
+  font-size: 14px;
+  padding: 9px 16px;
+  border-radius: 99px;
+  box-shadow: 0 4px 12px rgba(255, 193, 7, 0.3);
+  transition: transform 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+  white-space: nowrap;
+}
+
+.nav-whatsapp-btn:hover {
+  background: #ffffff;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2);
 }
 
 .nav-actions {
@@ -1773,16 +1829,46 @@ button {
   }
 
   .nav-logo-img {
+    width: 44px;
     height: 44px;
   }
 
+  .nav-brand-name {
+    display: inline-block;
+  }
+
+  .nav-center-links {
+    display: flex;
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 99px;
+    padding: 4px 6px;
+  }
+
+  .nav-mobile-catalog {
+    display: none;
+  }
+
+  .nav-whatsapp-btn {
+    display: inline-flex;
+  }
+
   .nav-actions {
-    gap: 20px;
+    gap: 14px;
   }
 
   .nav-link-btn {
-    padding: 10px 18px;
+    padding: 8px 16px;
     border-radius: 99px;
+    font-size: 15px;
+    white-space: nowrap;
+  }
+
+  .nav-link-btn:hover {
+    background: rgba(255, 255, 255, 0.16);
   }
 
   .hero-logo-main {
