@@ -9,8 +9,9 @@ export default function BenefitsSection() {
         <p>Cuidado experto para cada etapa de su crecimiento</p>
       </div>
       
-      <div style={{ padding: '0 20px' }}>
+      <div className="benefits-body" style={{ padding: '0 20px' }}>
         <motion.div 
+          className="benefits-card"
           initial={{ opacity: 0, y: 30 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, margin: "-50px" }}

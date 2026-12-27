@@ -38,7 +38,7 @@ export default function HeroSection() {
             className="hero-logo-wrapper"
             style={{ marginBottom: 0 }}
           >
-            <img src="/suplevit-logo.png" alt="Suplevit Logo" className="hero-logo" style={{ width: '190px', height: '190px' }} />
+            <img src="/suplevit-logo.png" alt="Suplevit Logo" className="hero-logo hero-logo-main" />
           </motion.div>
         </motion.div>
         
@@ -46,8 +46,7 @@ export default function HeroSection() {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.8, delay: 0.4, ease: "easeOut" }}
-          className="hero-title"
-          style={{ fontSize: '3.25rem', marginBottom: '8px', color: 'var(--accent-color)' }}
+          className="hero-title hero-title-main"
         >
           Suplevit
         </motion.h1>
@@ -56,8 +55,7 @@ export default function HeroSection() {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ duration: 0.8, delay: 0.8 }}
-          className="hero-subtitle"
-          style={{ marginBottom: '20px', fontSize: '16px', maxWidth: '400px', lineHeight: '1.6' }}
+          className="hero-subtitle hero-subtitle-main"
         >
           Somos tienda online, nos ubicamos Valencia - Venezuela, tenemos delivery, pick up y envíos a nivel nacional con la agencia de tu preferencia (MRW, Tealca, Zoom)🚚
         </motion.p>
@@ -66,12 +64,14 @@ export default function HeroSection() {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.8, delay: 1 }}
+          className="hero-social-links"
           style={{ display: 'flex', gap: '16px', marginBottom: '30px', flexWrap: 'wrap', justifyContent: 'center' }}
         >
           <a 
             href="https://www.instagram.com/suplevit.ve?utm_source=ig_web_button_share_sheet&igsh=ZDNlZDc0MzIxNw=="
             target="_blank"
             rel="noopener noreferrer"
+            className="hero-social-btn"
             style={{
               display: 'flex', alignItems: 'center', gap: '8px', 
               padding: '12px 24px', background: 'linear-gradient(45deg, #f09433 0%, #e6683c 25%, #dc2743 50%, #cc2366 75%, #bc1888 100%)', 
@@ -86,6 +86,7 @@ export default function HeroSection() {
             href="https://wa.me/584224657359"
             target="_blank"
             rel="noopener noreferrer"
+            className="hero-social-btn"
             style={{
               display: 'flex', alignItems: 'center', gap: '8px', 
               padding: '12px 24px', background: '#25D366', 
